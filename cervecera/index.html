@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Planta de Producción de Cerveza — Simulación ProModel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+    --paper: #F5F4EF;
+    --bg: #ECECE8;
+    --ink: #0A0A0A;
+    --accent-green: #008200;
+    --muted: #8A8A85;
+    --stage-bg: #1A1A1A;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--stage-bg); }
+.deck-viewport { position: fixed; inset: 0; overflow: hidden; background: var(--stage-bg); }
+.deck-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; background: var(--bg); }
+.slide { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; display: block; visibility: hidden; opacity: 0; pointer-events: none; background: var(--bg); }
+.slide.active, .slide.visible { visibility: visible; opacity: 1; pointer-events: auto; z-index: 1; }
+img, video, canvas, svg { max-width: 100%; max-height: 100%; }
+.deck-controls { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 1000; }
+@media print {
+    html, body { width: 1920px; height: auto; overflow: visible; background: #fff; }
+    .deck-viewport { position: static; overflow: visible; background: #fff; }
+    .deck-stage { position: static; width: auto; height: auto; transform: none !important; background: none; }
+    .slide { position: relative; display: block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important; width: 1920px; height: 1080px; break-after: page; page-break-after: always; }
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .deck-controls { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.2s !important; } }
+
+.reveal { opacity: 0; transform: translateY(30px); transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.slide.visible .reveal { opacity: 1; transform: translateY(0); }
+.reveal:nth-child(1) { transition-delay: 0.1s; }
+.reveal:nth-child(2) { transition-delay: 0.2s; }
+.reveal:nth-child(3) { transition-delay: 0.3s; }
+.reveal:nth-child(4) { transition-delay: 0.4s; }
+.reveal:nth-child(5) { transition-delay: 0.5s; }
+
+.frame { position: absolute; inset: 40px; display: grid; grid-template-columns: repeat(12, 1fr); grid-template-rows: repeat(8, 1fr); gap: 12px; }
+.panel-paper { background: var(--paper); position: relative; overflow: hidden; }
+.panel-ink { background: var(--ink); color: var(--paper); position: relative; overflow: hidden; }
+.panel-green { background: var(--accent-green); color: var(--paper); position: relative; overflow: hidden; }
+
+.corner-mark { width: 36px; height: 36px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 4px; }
+.corner-mark span { background: currentColor; }
+.blockmark { width: 56px; height: 56px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 4px; }
+.blockmark span { background: currentColor; }
+
+.pagenum { position: absolute; left: 0; bottom: 0; padding: 14px 22px; font-family: 'JetBrains Mono', monospace; font-size: 24px; letter-spacing: 0.04em; }
+.pagenum.paper { background: var(--paper); color: var(--ink); }
+.pagenum.ink { background: var(--ink); color: var(--paper); }
+.pagenum.green { background: var(--accent-green); color: var(--ink); }
+
+.display { font-family: 'Space Grotesk', sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: -0.02em; }
+.title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: -0.015em; line-height: 1.05; }
+.body { font-family: 'Space Grotesk', sans-serif; font-weight: 400; }
+.label { font-family: 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: 0.08em; }
+
+mark { background: var(--accent-green); color: var(--paper); padding: 2px 10px; display: inline; line-height: 1.15; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+em { font-style: normal; color: var(--accent-green); }
+.slide-icon { width: 28px; height: 28px; display: inline-block; vertical-align: middle; margin-right: 8px; }
+.slide-icon svg { width: 100%; height: 100%; }
+.slide-icon-large { width: 40px; height: 40px; display: inline-block; vertical-align: middle; margin-right: 12px; }
+
+/* Modal overlay */
+.modal-overlay {
+    position: fixed; inset: 0; z-index: 9999;
+    background: rgba(0,0,0,0.75);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+.modal-overlay.open { opacity: 1; visibility: visible; pointer-events: auto; }
+.modal-content {
+    position: relative;
+    background: var(--paper);
+    border-radius: 0;
+    padding: 8px;
+    max-width: 85vw; max-height: 85vh;
+    transform: scale(0.7);
+    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    box-shadow: 0 24px 80px rgba(0,0,0,0.5);
+}
+.modal-overlay.open .modal-content { transform: scale(1); }
+.modal-content img { display: block; max-width: 100%; max-height: 80vh; }
+.modal-close {
+    position: absolute; top: -16px; right: -16px;
+    width: 40px; height: 40px; border-radius: 50%;
+    background: var(--ink); color: var(--paper);
+    border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-family: 'JetBrains Mono', monospace;
+    transition: background 0.2s;
+}
+.modal-close:hover { background: var(--accent-green); color: var(--ink); }
+.modal-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.1em;
+    padding: 10px 8px 2px;
+}
+/* Image trigger button */
+.img-trigger-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--ink); color: var(--paper);
+    border: none; cursor: pointer;
+    padding: 10px 18px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em;
+    transition: background 0.2s, transform 0.15s;
+}
+.img-trigger-btn:hover { background: #3a3a3a; color: var(--paper); }
+.img-trigger-btn:active { transform: scale(0.97); }
+.img-trigger-btn svg { width: 16px; height: 16px; }
+.slide-icon-large svg { width: 100%; height: 100%; }
+.stat-block { background: var(--bg); padding: 10px 14px; }
+.stat-desc-wrap { max-height: 0; overflow: hidden; transition: max-height 0.35s ease; }
+.stat-block.open .stat-desc-wrap { max-height: 80px; }
+.stat-desc { font-size: 14px; color: var(--ink); opacity: 0.6; line-height: 1.35; padding-top: 6px; font-family: 'Space Grotesk', sans-serif; }
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<!-- ============================================
+     SLIDE 1 — TITLE
+     ============================================ -->
+<section class="slide active visible">
+    <div class="frame">
+        <div class="panel-paper" style="grid-column: 3 / span 8; grid-row: 2 / span 6; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 48px;">
+            <div class="label" style="font-size: 16px; color: var(--muted); letter-spacing: 0.12em; margin-bottom: 16px;">
+                <span class="slide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 11h1a3 3 0 0 1 0 6h-1"/><path d="M9 12v6"/><path d="M13 12v6"/><path d="M14 7.5c-1 0-1.44.5-3 .5s-2-.5-3-.5-1.72.5-2.5.5a2.5 2.5 0 1 1 0-5c.78 0 1.57.5 2.5.5S9.44 2 11 2s2 1.5 3 1.5 1.72-.5 2.5-.5a2.5 2.5 0 1 1 0 5c-.78 0-1.5-.5-2.5-.5Z"/><path d="M5 8v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/></svg></span>ProModel · Simulation Suite
+            </div>
+            <h1 class="display" style="font-size: 80px; line-height: 0.95; color: var(--ink); margin-bottom: 16px; text-align: center;">Planta de Producción<br>de <mark>Cerveza</mark></h1>
+            <p class="body" style="font-size: 22px; line-height: 1.45; color: var(--ink); opacity: 0.7; text-align: center; margin-bottom: 24px;">Flujo continuo, empaque sincronizado y control de calidad con bucle de reproceso</p>
+            <div style="width: 40px; height: 2px; background: var(--accent-green); margin-bottom: 16px;"></div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px 44px; justify-items: center;">
+                <div style="text-align: center;">
+                    <div style="font-size: 16px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink); font-family: 'Space Grotesk', sans-serif;">ABREGU-GONZALES</div>
+                    <div style="font-size: 17px; color: var(--ink); opacity: 0.65; font-family: 'Space Grotesk', sans-serif;">Diogo Fabricio</div>
+                </div>
+                <div style="text-align: center;">
+                    <div style="font-size: 16px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink); font-family: 'Space Grotesk', sans-serif;">CADILLO-SAAVEDRA</div>
+                    <div style="font-size: 17px; color: var(--ink); opacity: 0.65; font-family: 'Space Grotesk', sans-serif;">Steven Joan</div>
+                </div>
+                <div style="text-align: center;">
+                    <div style="font-size: 16px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink); font-family: 'Space Grotesk', sans-serif;">HUAYTA-TTITO</div>
+                    <div style="font-size: 17px; color: var(--ink); opacity: 0.65; font-family: 'Space Grotesk', sans-serif;">Edgar Alonsso</div>
+                </div>
+                <div style="text-align: center;">
+                    <div style="font-size: 16px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink); font-family: 'Space Grotesk', sans-serif;">MENDOZA-RIOS</div>
+                    <div style="font-size: 17px; color: var(--ink); opacity: 0.65; font-family: 'Space Grotesk', sans-serif;">Bryan Anderson</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ============================================
+     SLIDE 2 — INTRODUCCIÓN
+     ============================================ -->
+<section class="slide">
+    <div class="frame">
+        <div class="panel-ink" style="grid-column: 1 / span 1; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: center;">
+            <span class="display" style="font-size: 28px; color: var(--paper);">01</span>
+        </div>
+        <div class="panel-green" style="grid-column: 2 / span 3; grid-row: 1 / span 2; display: flex; align-items: center; padding: 12px 24px;">
+            <span class="slide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></span>
+            <span class="label" style="font-size: 14px; color: var(--paper);">Introducción</span>
+        </div>
+        <div class="panel-paper" style="grid-column: 5 / span 8; grid-row: 3 / span 6; display: flex; flex-direction: column; justify-content: center; padding: 40px 48px;">
+            <h2 class="title" style="font-size: 72px; line-height: 1.05; color: var(--ink); margin-bottom: 28px;">Objetivos del <mark>Modelo</mark></h2>
+            <p class="body" style="font-size: 26px; line-height: 1.5; color: var(--ink); opacity: 0.75; max-width: 90%;">Analizar el comportamiento del flujo continuo de líquido en sincronía con el proceso de empaque, evaluando el impacto de la variabilidad humana y los bucles de retroalimentación por control de calidad.</p>
+        </div>
+        <div class="panel-paper" style="grid-column: 2 / span 3; grid-row: 3 / span 6; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px;">
+            <span class="display" style="font-size: 120px; line-height: 0.9; color: var(--accent-green);">13</span>
+            <span class="label" style="font-size: 16px; color: var(--muted); letter-spacing: 0.12em; text-align: center;">LOCALIDADES<br>EN EL MODELO</span>
+        </div>
+    </div>
+</section>
+
+<!-- ============================================
+     SLIDE 3 — ESTRUCTURA DEL SISTEMA
+     ============================================ -->
+<section class="slide">
+    <div class="frame">
+        <div class="panel-ink" style="grid-column: 1 / span 1; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: center;">
+            <span class="display" style="font-size: 28px; color: var(--paper);">02</span>
+        </div>
+        <div class="panel-green" style="grid-column: 2 / span 3; grid-row: 1 / span 2; display: flex; align-items: center; padding: 12px 24px;">
+            <span class="slide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><line x1="10" y1="6.5" x2="14" y2="6.5"/><line x1="10" y1="17.5" x2="14" y2="17.5"/></svg></span>
+            <span class="label" style="font-size: 14px; color: var(--paper);">Estructura</span>
+        </div>
+        <div class="panel-paper" style="grid-column: 1 / span 8; grid-row: 3 / span 5; display: flex; flex-direction: column; justify-content: center; padding: 48px 48px;">
+            <h2 class="title" style="font-size: 56px; line-height: 0.95; color: var(--ink); margin-bottom: 20px;">Localidades y <mark>Entidades</mark></h2>
+            <p class="body" style="font-size: 20px; line-height: 1.5; color: var(--ink); opacity: 0.7; margin-bottom: 20px;">Dos flujos independientes convergen en la estación de ensamble final.</p>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                <!-- LÍNEA DE LÍQUIDO -->
+                <div style="background: var(--bg); padding: 22px 24px;">
+                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px;">
+                        <svg style="width: 24px; height: 24px; flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 11h1a3 3 0 0 1 0 6h-1"/><path d="M9 12v6"/><path d="M13 12v6"/><path d="M14 7.5c-1 0-1.44.5-3 .5s-2-.5-3-.5-1.72.5-2.5.5a2.5 2.5 0 1 1 0-5c.78 0 1.57.5 2.5.5S9.44 2 11 2s2 1.5 3 1.5 1.72-.5 2.5-.5a2.5 2.5 0 1 1 0 5c-.78 0-1.5-.5-2.5-.5Z"/><path d="M5 8v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/></svg>
+                        <span class="label" style="font-size: 14px; color: var(--accent-green); letter-spacing: 0.12em;">LÍNEA DE LÍQUIDO</span>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 0; position: relative; padding-left: 22px;">
+                        <div style="position: absolute; left: 8px; top: 8px; bottom: 8px; width: 3px; background: var(--ink); opacity: 0.15;"></div>
+                        <div style="display: flex; align-items: center; gap: 10px; padding: 5px 0; position: relative;">
+                            <div style="width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); background: transparent; position: absolute; left: -20px; z-index: 1;"></div>
+                            <span class="body" style="font-size: 15px; color: var(--ink); font-weight: 500;">Cola_Entrada</span>
+                            <span class="label" style="font-size: 9px; color: var(--muted); letter-spacing: 0.08em;">LoteMalta</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px; padding: 5px 0; position: relative;">
+                            <div style="width: 12px; height: 12px; border-radius: 50%; background: var(--ink); position: absolute; left: -20px; z-index: 1;"></div>
+                            <span class="body" style="font-size: 15px; color: var(--ink); font-weight: 500;">Molino</span>
+                            <span class="label" style="font-size: 9px; color: var(--muted); letter-spacing: 0.08em;">LoteMalta</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px; padding: 5px 0; position: relative;">
+                            <div style="width: 14px; height: 14px; border-radius: 50%; background: var(--accent-green); position: absolute; left: -21px; z-index: 1;"></div>
+                            <span class="body" style="font-size: 16px; color: var(--ink); font-weight: 600;">Maceración</span>
+                            <span class="label" style="font-size: 9px; color: var(--accent-green); letter-spacing: 0.08em; font-weight: 600;">Cerveza</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px; padding: 5px 0; position: relative;">
+                            <div style="width: 12px; height: 12px; border-radius: 50%; background: var(--ink); position: absolute; left: -20px; z-index: 1;"></div>
+                            <span class="body" style="font-size: 15px; color: var(--ink); font-weight: 500;">Cocción</span>
+                            <span class="label" style="font-size: 9px; color: var(--muted); letter-spacing: 0.08em;">Cerveza</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px; padding: 5px 0; position: relative;">
+                            <div style="width: 12px; height: 12px; border-radius: 50%; background: var(--ink); position: absolute; left: -20px; z-index: 1;"></div>
+                            <span class="body" style="font-size: 15px; color: var(--ink); font-weight: 500;">Fermentación</span>
+                            <span class="label" style="font-size: 9px; color: var(--muted); letter-spacing: 0.08em;">Cerveza</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px; padding: 5px 0; position: relative;">
+                            <div style="width: 12px; height: 12px; border-radius: 50%; background: var(--ink); position: absolute; left: -20px; z-index: 1;"></div>
+                            <span class="body" style="font-size: 15px; color: var(--ink); font-weight: 500;">Maduración</span>
+                            <span class="label" style="font-size: 9px; color: var(--muted); letter-spacing: 0.08em;">Cerveza</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px; padding: 5px 0; position: relative;">
+                            <div style="width: 12px; height: 12px; border-radius: 50%; background: var(--accent-green); position: absolute; left: -20px; z-index: 1; opacity: 0.6;"></div>
+                            <span class="body" style="font-size: 15px; color: var(--ink); font-weight: 500;">Laboratorio</span>
+                            <span class="label" style="font-size: 9px; color: var(--muted); letter-spacing: 0.08em;">Cerveza</span>
+                        </div>
+                    </div>
+                </div>
+                <!-- LÍNEA DE EMPAQUE -->
+                <div style="background: var(--bg); padding: 22px 24px;">
+                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px;">
+                        <svg style="width: 24px; height: 24px; flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+                        <span class="label" style="font-size: 14px; color: var(--accent-green); letter-spacing: 0.12em;">LÍNEA DE EMPAQUE</span>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 0; position: relative; padding-left: 22px;">
+                        <div style="position: absolute; left: 8px; top: 8px; bottom: 8px; width: 3px; background: var(--ink); opacity: 0.15;"></div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0; position: relative;">
+                            <div style="width: 16px; height: 16px; background: var(--ink); position: absolute; left: -22px; z-index: 1;"></div>
+                            <span class="body" style="font-size: 17px; color: var(--ink); font-weight: 500;">BufferCajas</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0; position: relative;">
+                            <div style="width: 16px; height: 16px; background: var(--accent-green); position: absolute; left: -22px; z-index: 1;"></div>
+                            <span class="body" style="font-size: 17px; color: var(--ink); font-weight: 500;">Area_Envasado</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="panel-green" style="grid-column: 9 / span 4; grid-row: 3 / span 3; display: flex; flex-direction: column; justify-content: flex-start; padding: 20px 22px;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px;">
+                <svg style="width: 24px; height: 24px; flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+                <span class="label" style="font-size: 14px; color: var(--paper); opacity: 0.8; letter-spacing: 0.12em;">RUTA FÍSICA</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0; position: relative; padding-left: 22px;">
+                <div style="position: absolute; left: 8px; top: 6px; bottom: 6px; width: 3px; background: var(--paper); opacity: 0.2;"></div>
+                <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0; position: relative;">
+                    <div style="width: 16px; height: 16px; background: var(--paper); position: absolute; left: -22px; z-index: 1;"></div>
+                    <span class="body" style="font-size: 15px; color: var(--paper); font-weight: 500;">Cola_Entrada</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0; position: relative;">
+                    <div style="width: 16px; height: 16px; background: var(--paper); position: absolute; left: -22px; z-index: 1;"></div>
+                    <span class="body" style="font-size: 15px; color: var(--paper); font-weight: 500;">Molino</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0; position: relative;">
+                    <div style="width: 16px; height: 16px; background: var(--paper); position: absolute; left: -22px; z-index: 1;"></div>
+                    <span class="body" style="font-size: 15px; color: var(--paper); font-weight: 500;">Maceración</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0; position: relative;">
+                    <div style="width: 16px; height: 16px; background: var(--paper); position: absolute; left: -22px; z-index: 1;"></div>
+                    <span class="body" style="font-size: 15px; color: var(--paper); font-weight: 500;">Cocción</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0; position: relative;">
+                    <div style="width: 16px; height: 16px; background: var(--paper); position: absolute; left: -22px; z-index: 1;"></div>
+                    <span class="body" style="font-size: 15px; color: var(--paper); font-weight: 500;">Tanques F./M.</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0; position: relative;">
+                    <div style="width: 16px; height: 16px; background: var(--paper); position: absolute; left: -22px; z-index: 1;"></div>
+                    <span class="body" style="font-size: 15px; color: var(--paper); font-weight: 500;">Filtro + Lab</span>
+                </div>
+            </div>
+            <button class="img-trigger-btn" style="margin-top: 12px;" onclick="document.getElementById('imgModal').classList.add('open')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                Ver modelo
+            </button>
+        </div>
+    </div>
+</section>
+
+<!-- ============================================
+     SLIDE 4 — CONTROL DE CALIDAD
+     ============================================ -->
+<section class="slide">
+    <div class="frame">
+        <div class="panel-ink" style="grid-column: 1 / span 1; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: center;">
+            <span class="display" style="font-size: 28px; color: var(--paper);">03</span>
+        </div>
+        <div class="panel-green" style="grid-column: 2 / span 3; grid-row: 1 / span 2; display: flex; align-items: center; padding: 12px 24px;">
+            <span class="slide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="label" style="font-size: 14px; color: var(--paper);">Calidad</span>
+        </div>
+        <div class="panel-paper" style="grid-column: 1 / span 6; grid-row: 3 / span 4; display: flex; flex-direction: column; justify-content: center; padding: 44px 44px;">
+            <h2 class="title" style="font-size: 52px; line-height: 1.1; color: var(--ink); margin-bottom: 20px;">Bucle de <mark>Reproceso</mark></h2>
+            <p class="body" style="font-size: 21px; line-height: 1.5; color: var(--ink); opacity: 0.7;">El Laboratorio evalúa cada lote con <em>d_PasaCalidad()</em>. Los lotes aprobados (<em>a_Calidad=1</em>) avanzan a envasado; los rechazados (<em>a_Calidad=2</em>) retornan por ColaReproceso.</p>
+        </div>
+        <div class="panel-ink" style="grid-column: 7 / span 6; grid-row: 3 / span 4; display: flex; flex-direction: column; justify-content: center; padding: 28px 36px;">
+            <div style="display: flex; flex-direction: column; gap: 22px;">
+                <div style="background: rgba(0,130,0,0.12); padding: 16px 20px; border-left: 3px solid var(--accent-green);">
+                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
+                        <div style="background: var(--accent-green); width: 10px; height: 10px; flex-shrink: 0;"></div>
+                        <span class="label" style="font-size: 13px; color: var(--paper); letter-spacing: 0.12em;">APROBADO</span>
+                        <span class="body" style="font-size: 16px; color: var(--paper); opacity: 0.6;">a_Calidad = 1</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px; margin-left: 20px;">
+                        <svg style="width: 16px; height: 16px; flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        <span class="body" style="font-size: 16px; color: var(--paper);">Cola_PreEnvasado</span>
+                    </div>
+                </div>
+                <div style="background: rgba(0,130,0,0.12); padding: 16px 20px; border-left: 3px solid var(--accent-green);">
+                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
+                        <div style="background: var(--accent-green); width: 10px; height: 10px; flex-shrink: 0;"></div>
+                        <span class="label" style="font-size: 13px; color: var(--paper); letter-spacing: 0.12em;">RECHAZADO</span>
+                        <span class="body" style="font-size: 16px; color: var(--paper); opacity: 0.6;">a_Calidad = 2</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px; margin-left: 20px;">
+                        <svg style="width: 16px; height: 16px; flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        <span class="body" style="font-size: 16px; color: var(--paper);">ColaReproceso</span>
+                        <svg style="width: 14px; height: 14px; flex-shrink: 0; margin: 0 2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        <span class="body" style="font-size: 16px; color: var(--paper);"><em>T. Maduración</em></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="panel-green" style="grid-column: 1 / span 12; grid-row: 7 / span 1; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 0 24px;">
+            <span class="label" style="font-size: 18px; color: var(--paper); letter-spacing: 0.08em;">Inspección</span>
+            <svg style="width: 26px; height: 26px; flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            <span class="label" style="font-size: 18px; color: var(--paper); letter-spacing: 0.08em;">Bifurcación</span>
+            <svg style="width: 26px; height: 26px; flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            <span class="label" style="font-size: 18px; color: var(--paper); letter-spacing: 0.08em;">Retorno</span>
+            <svg style="width: 30px; height: 30px; flex-shrink: 0; margin-left: 6px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+        </div>
+    </div>
+</section>
+
+<!-- ============================================
+     SLIDE 5 — DISTRIBUCIONES ESTADÍSTICAS
+     ============================================ -->
+<section class="slide">
+    <div class="frame">
+        <div class="panel-ink" style="grid-column: 1 / span 1; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: center;">
+            <span class="display" style="font-size: 28px; color: var(--paper);">04</span>
+        </div>
+        <div class="panel-green" style="grid-column: 2 / span 3; grid-row: 1 / span 2; display: flex; align-items: center; padding: 12px 24px;">
+            <span class="slide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg></span>
+            <span class="label" style="font-size: 14px; color: var(--paper);">Parámetros</span>
+        </div>
+        <div class="panel-paper" style="grid-column: 1 / span 6; grid-row: 3 / span 5; display: flex; flex-direction: column; justify-content: center; padding: 16px 20px; overflow: hidden;">
+            <h2 class="title" style="font-size: 44px; line-height: 1.1; color: var(--ink); margin-bottom: 24px;">Distribuciones <mark>Estadísticas</mark></h2>
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 6px; align-content: start;">
+                <div class="stat-block">
+                    <div class="body" style="font-size: 20px; color: var(--ink); font-weight: 600; line-height: 1.2;">Molino</div>
+                    <div class="body" style="font-size: 17px; color: var(--accent-green); font-weight: 500; margin-top: 1px;">N(30, 2) min</div>
+                    <div class="stat-desc-wrap"><div class="stat-desc">Espera estándar de molienda mecánica.</div></div>
+                </div>
+                <div class="stat-block">
+                    <div class="body" style="font-size: 20px; color: var(--ink); font-weight: 600; line-height: 1.2;">Tina_Maceracion</div>
+                    <div class="body" style="font-size: 17px; color: var(--accent-green); font-weight: 500; margin-top: 1px;">N(35, 3) min</div>
+                    <div class="stat-desc-wrap"><div class="stat-desc">Transformación de LoteMalta en Cerveza (estado inicial).</div></div>
+                </div>
+                <div class="stat-block">
+                    <div class="body" style="font-size: 20px; color: var(--ink); font-weight: 600; line-height: 1.2;">Olla_Coccion</div>
+                    <div class="body" style="font-size: 17px; color: var(--accent-green); font-weight: 500; margin-top: 1px;">N(40, 1) min</div>
+                    <div class="stat-desc-wrap"><div class="stat-desc">Adición de insumos y ebullición.</div></div>
+                </div>
+                <div class="stat-block">
+                    <div class="body" style="font-size: 20px; color: var(--ink); font-weight: 600; line-height: 1.2;">Tanque_Fermentacion</div>
+                    <div class="body" style="font-size: 17px; color: var(--accent-green); font-weight: 500; margin-top: 1px;">N(30, 2) min</div>
+                    <div class="stat-desc-wrap"><div class="stat-desc">Conversión bioquímica inicial.</div></div>
+                </div>
+                <div class="stat-block">
+                    <div class="body" style="font-size: 20px; color: var(--ink); font-weight: 600; line-height: 1.2;">Tanque_Maduracion</div>
+                    <div class="body" style="font-size: 17px; color: var(--accent-green); font-weight: 500; margin-top: 1px;">N(25, 4) min</div>
+                    <div class="stat-desc-wrap"><div class="stat-desc">Estabilización y recepción de reproceso.</div></div>
+                </div>
+                <div class="stat-block">
+                    <div class="body" style="font-size: 20px; color: var(--ink); font-weight: 600; line-height: 1.2;">Filtro_Centrifuga</div>
+                    <div class="body" style="font-size: 17px; color: var(--accent-green); font-weight: 500; margin-top: 1px;">N(20, 3) min</div>
+                    <div class="stat-desc-wrap"><div class="stat-desc">Separación de sedimentos líquidos.</div></div>
+                </div>
+                <div class="stat-block">
+                    <div class="body" style="font-size: 20px; color: var(--ink); font-weight: 600; line-height: 1.2;">Laboratorio</div>
+                    <div class="body" style="font-size: 17px; color: var(--accent-green); font-weight: 500; margin-top: 1px;">N(15, 2) min</div>
+                    <div class="stat-desc-wrap"><div class="stat-desc">Pruebas lógicas de aceptación.</div></div>
+                </div>
+                <div class="stat-block">
+                    <div class="body" style="font-size: 20px; color: var(--ink); font-weight: 600; line-height: 1.2;">Area_Envasado</div>
+                    <div class="body" style="font-size: 17px; color: var(--accent-green); font-weight: 500; margin-top: 1px;">N(10, 1) min</div>
+                    <div class="stat-desc-wrap"><div class="stat-desc">Fusión de empaque con cerveza.</div></div>
+                </div>
+            </div>
+            <button id="toggleDescBtn" class="img-trigger-btn" style="margin-top: 16px; align-self: flex-start; flex-shrink: 0;" onclick="toggleDescriptions()">VER DESCRIPCIONES</button>
+        </div>
+        <div class="panel-green" style="grid-column: 7 / span 6; grid-row: 3 / span 5; display: flex; flex-direction: column; justify-content: flex-start; padding: 16px 16px;">
+            <span class="label" style="font-size: 11px; color: var(--paper); opacity: 0.6; letter-spacing: 0.12em; display: block; text-align: center; margin-bottom: 6px;">TIEMPO MEDIO POR LOCALIDAD</span>
+            <div style="flex: 1; position: relative;">
+                <canvas id="timeChart"></canvas>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ============================================
+     SLIDE 6 — RECURSOS Y OPERADORES
+     ============================================ -->
+<section class="slide">
+    <div class="frame">
+        <div class="panel-ink" style="grid-column: 1 / span 1; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: center;">
+            <span class="display" style="font-size: 28px; color: var(--paper);">05</span>
+        </div>
+        <div class="panel-green" style="grid-column: 2 / span 3; grid-row: 1 / span 2; display: flex; align-items: center; padding: 12px 24px;">
+            <span class="slide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            <span class="label" style="font-size: 14px; color: var(--paper);">Recursos</span>
+        </div>
+        <div class="panel-paper" style="grid-column: 1 / span 6; grid-row: 3 / span 5; display: flex; flex-direction: column; justify-content: center; padding: 44px 44px;">
+            <h2 class="title" style="font-size: 48px; line-height: 1.1; color: var(--ink); margin-bottom: 20px;">Gestión de <mark>Mano de Obra</mark></h2>
+            <p class="body" style="font-size: 22px; line-height: 1.5; color: var(--ink); opacity: 0.7; margin-bottom: 16px;">Recurso <em>Operador_Calidad</em> opera bajo un esquema estático por llamado directo de localidad.</p>
+            <div style="background: var(--bg); padding: 16px 20px; border-left: 4px solid var(--accent-green);">
+                <span class="body" style="font-size: 16px; color: var(--ink); font-weight: 500; display: block;">Laboratorio:</span>
+                <span class="body" style="font-size: 15px; color: var(--ink); opacity: 0.8; font-family: 'JetBrains Mono', monospace;">GET Operador_Calidad<br>WAIT N(15, 2) min<br>FREE Operador_Calidad</span>
+            </div>
+        </div>
+        <div class="panel-ink" style="grid-column: 7 / span 6; grid-row: 3 / span 5; display: flex; flex-direction: column; justify-content: center; padding: 32px 40px;">
+            <span class="label" style="font-size: 12px; color: var(--accent-green); letter-spacing: 0.12em; margin-bottom: 16px;">ENVASADO · ENSAMBLE</span>
+            <p class="body" style="font-size: 20px; color: var(--paper); line-height: 1.6; margin-bottom: 16px;">Fusión de entidad de empaque con cerveza mediante <em>JOIN</em>.</p>
+            <div style="background: rgba(255,255,255,0.08); padding: 16px 20px;">
+                <span class="body" style="font-size: 15px; color: var(--paper); font-family: 'JetBrains Mono', monospace; opacity: 0.9;">JOIN 1 Cerveza<br>GET Operador_Calidad<br>WAIT L(10, 1.5) min<br>FREE Operador_Calidad</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ============================================
+     SLIDE 7 — KPIs Y CIERRE
+     ============================================ -->
+<section class="slide">
+    <div class="frame">
+        <div class="panel-ink" style="grid-column: 1 / span 1; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: center;">
+            <span class="display" style="font-size: 28px; color: var(--paper);">06</span>
+        </div>
+        <div class="panel-green" style="grid-column: 2 / span 3; grid-row: 1 / span 2; display: flex; align-items: center; padding: 12px 24px;">
+            <span class="slide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg></span>
+            <span class="label" style="font-size: 14px; color: var(--paper);">KPIs</span>
+        </div>
+        <div class="panel-ink" style="grid-column: 1 / span 6; grid-row: 3 / span 5; display: flex; flex-direction: column; justify-content: center; padding: 48px 48px;">
+            <h2 class="title" style="font-size: 52px; line-height: 1.1; color: var(--paper); margin-bottom: 28px;">Indicadores <mark>Clave</mark></h2>
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="body" style="font-size: 22px; color: var(--paper);">
+                    <span class="label" style="font-size: 11px; color: var(--accent-green); letter-spacing: 0.12em; display: block; margin-bottom: 4px;">LOTES APROBADOS</span>
+                    v_Lotes_Aprobados
+                </div>
+                <div class="body" style="font-size: 22px; color: var(--paper);">
+                    <span class="label" style="font-size: 11px; color: var(--accent-green); letter-spacing: 0.12em; display: block; margin-bottom: 4px;">LOTES REPROCESADOS</span>
+                    v_Lotes_Reprocesados
+                </div>
+                <div class="body" style="font-size: 22px; color: var(--paper);">
+                    <span class="label" style="font-size: 11px; color: var(--accent-green); letter-spacing: 0.12em; display: block; margin-bottom: 4px;">CAJAS TERMINADAS</span>
+                    v_Total_Cajas_Terminadas
+                </div>
+            </div>
+        </div>
+        <div class="panel-green" style="grid-column: 7 / span 6; grid-row: 3 / span 5; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 32px;">
+            <span class="display" style="font-size: 120px; line-height: 0.85; color: var(--paper); margin-bottom: 8px;">3</span>
+            <span class="label" style="font-size: 14px; color: var(--paper); opacity: 0.7; letter-spacing: 0.12em;">VARIABLES GLOBALES</span>
+            <div style="width: 80%; height: 1.5px; background: var(--paper); opacity: 0.2; margin: 16px 0;"></div>
+            <p class="body" style="font-size: 18px; color: var(--paper); line-height: 1.6; text-align: center;">Registro dinámico en pantalla mediante contadores asignados a las variables globales del modelo.</p>
+        </div>
+    </div>
+</section>
+
+<!-- ============================================
+     SLIDE 8 — CIERRE
+     ============================================ -->
+<section class="slide">
+    <div class="frame">
+        <div class="panel-paper" style="grid-column: 1 / span 12; grid-row: 1 / span 8; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+            <span class="display" style="font-size: 96px; line-height: 1; color: var(--ink); margin-bottom: 16px; letter-spacing: 0.04em;">Gracias</span>
+            <div style="width: 60px; height: 3px; background: var(--accent-green); margin-bottom: 24px;"></div>
+            <p class="body" style="font-size: 22px; color: var(--ink); opacity: 0.6; text-align: center; max-width: 600px; line-height: 1.6;">Planta Cervecera · Simulación ProModel</p>
+            <p class="body" style="font-size: 16px; color: var(--ink); opacity: 0.35; margin-top: 40px;">Presentación técnica · 2026</p>
+        </div>
+    </div>
+</section>
+
+</main>
+</div>
+
+<script>
+class SlidePresentation {
+    constructor() {
+        this.slides = document.querySelectorAll('.slide');
+        this.currentSlide = 0;
+        this.stage = document.getElementById('deckStage');
+        this.setupStageScale();
+        this.setupKeyboardNav();
+        this.setupTouchNav();
+        this.setupWheelNav();
+        this.showSlide(0);
+    }
+    setupStageScale() {
+        const scale = () => {
+            const factor = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+            const x = (window.innerWidth - 1920 * factor) / 2;
+            const y = (window.innerHeight - 1080 * factor) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${factor})`;
+        };
+        scale();
+        window.addEventListener('resize', scale);
+    }
+    setupKeyboardNav() {
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') {
+                e.preventDefault(); this.nextSlide();
+            }
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                e.preventDefault(); this.prevSlide();
+            }
+        });
+    }
+    setupTouchNav() {
+        let startX = 0;
+        document.addEventListener('touchstart', (e) => { startX = e.touches[0].clientX; });
+        document.addEventListener('touchend', (e) => {
+            const diff = startX - e.changedTouches[0].clientX;
+            if (Math.abs(diff) > 50) { diff > 0 ? this.nextSlide() : this.prevSlide(); }
+        });
+    }
+    setupWheelNav() {
+        let ticking = false;
+        document.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            if (!ticking) {
+                window.requestAnimationFrame(() => {
+                    e.deltaY > 0 ? this.nextSlide() : this.prevSlide();
+                    ticking = false;
+                });
+                ticking = true;
+            }
+        }, { passive: false });
+    }
+    nextSlide() { this.showSlide(this.currentSlide + 1); }
+    prevSlide() { this.showSlide(this.currentSlide - 1); }
+    showSlide(index) {
+        this.currentSlide = Math.max(0, Math.min(index, this.slides.length - 1));
+        this.slides.forEach((slide, i) => {
+            slide.classList.toggle('active', i === this.currentSlide);
+            slide.classList.toggle('visible', i === this.currentSlide);
+        });
+    }
+}
+new SlidePresentation();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+(function() {
+    var canvas = document.getElementById('timeChart');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var paper = '#F5F4EF';
+    var names = ['Área_Env.', 'Olla_Coc.', 'Lab.', 'Tq_Ferm.', 'Filtro_Cent.', 'Molino', 'Tq_Madur.', 'Tina_Mac.'];
+    var dists = ['N(10, 1) min', 'N(40, 1) min', 'N(15, 2) min', 'N(30, 2) min', 'N(20, 3) min', 'N(30, 2) min', 'N(25, 4) min', 'N(35, 3) min'];
+    var values = [10, 40, 15, 30, 20, 30, 25, 35];
+    var opacities = [0.25, 0.95, 0.38, 0.7, 0.5, 0.7, 0.62, 0.82];
+
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: names,
+            datasets: [{
+                data: values,
+                backgroundColor: values.map(function(v, i) {
+                    return 'rgba(245,244,239,' + opacities[i] + ')';
+                }),
+                borderRadius: 3,
+                barThickness: 16,
+            }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: paper,
+                    titleColor: '#1a1a1a',
+                    bodyColor: '#008200',
+                    padding: 10,
+                    cornerRadius: 4,
+                    callbacks: {
+                        title: function(items) {
+                            return names[items[0].dataIndex];
+                        },
+                        label: function(items) {
+                            return dists[items.dataIndex] + '  →  ' + values[items.dataIndex] + ' min';
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    max: 50,
+                    grid: { color: 'rgba(245,244,239,0.12)', drawBorder: false },
+                    ticks: { font: { size: 9 }, color: paper, stepSize: 5 }
+                },
+                y: {
+                    grid: { display: false },
+                    ticks: { font: { size: 10 }, color: paper }
+                }
+            }
+        }
+    });
+})();
+
+function toggleDescriptions() {
+    var blocks = document.querySelectorAll('.stat-block');
+    var btn = document.getElementById('toggleDescBtn');
+    var open = btn.textContent === 'OCULTAR DESCRIPCIONES';
+    blocks.forEach(function(b) {
+        b.classList.toggle('open');
+    });
+    btn.textContent = open ? 'VER DESCRIPCIONES' : 'OCULTAR DESCRIPCIONES';
+}
+</script>
+
+<!-- Modal: modelo de localidades -->
+<div class="modal-overlay" id="imgModal">
+    <div class="modal-content">
+        <button class="modal-close" onclick="document.getElementById('imgModal').classList.remove('open')">&times;</button>
+        <img src="images/model-locaciones.png" alt="Modelo de Localidades - ProModel">
+        <div class="modal-label">Modelo de Localidades · ProModel</div>
+    </div>
+</div>
+<script>
+(function() {
+    var modal = document.getElementById('imgModal');
+    modal.addEventListener('click', function(e) {
+        if (e.target === modal) modal.classList.remove('open');
+    });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') modal.classList.remove('open');
+    });
+})();
+</script>
+</body>
+</html>

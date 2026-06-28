@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Planta de Producción de Cerveza — Neo-Grid Bold</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+html, body {
+    width: 100%; height: 100%; margin: 0; overflow: hidden;
+    background: #1A1A1A;
+}
+.deck-viewport {
+    position: fixed; inset: 0; overflow: hidden;
+    background: #1A1A1A;
+}
+.deck-stage {
+    position: absolute; left: 0; top: 0;
+    width: 1920px; height: 1080px; overflow: hidden;
+    transform-origin: 0 0;
+}
+.slide {
+    position: absolute; inset: 0; width: 1920px; height: 1080px;
+    overflow: hidden; display: block;
+    visibility: hidden; opacity: 0; pointer-events: none;
+}
+.slide.active, .slide.visible {
+    visibility: visible; opacity: 1; pointer-events: auto; z-index: 1;
+}
+
+.reveal {
+    opacity: 0;
+    transform: translateY(30px);
+    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.slide.visible .reveal {
+    opacity: 1;
+    transform: translateY(0);
+}
+.reveal:nth-child(1) { transition-delay: 0.1s; }
+.reveal:nth-child(2) { transition-delay: 0.25s; }
+.reveal:nth-child(3) { transition-delay: 0.4s; }
+
+.slide-inner {
+    position: absolute; inset: 40px;
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    gap: 12px;
+}
+.panel-paper {
+    background: #F5F4EF;
+}
+.panel-ink {
+    background: #0A0A0A;
+}
+.panel-lemon {
+    background: #E6FF3D;
+}
+.corner-mark {
+    width: 32px; height: 32px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 4px;
+}
+.corner-mark span {
+    background: #0A0A0A;
+}
+.content-title {
+    grid-column: 3 / span 8;
+    grid-row: 3 / span 3;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 40px;
+}
+.content-title h1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 72px;
+    color: #0A0A0A;
+    text-transform: uppercase;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    margin: 0 0 20px 0;
+}
+.content-title .tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    color: #8A8A85;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    margin: 0 0 8px 0;
+}
+.content-title p {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 18px;
+    color: #0A0A0A;
+    line-height: 1.6;
+    margin: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.7;
+}
+.blockmark-tl {
+    grid-column: 1 / span 1;
+    grid-row: 1 / span 1;
+    display: flex;
+    align-items: flex-start;
+    padding: 12px;
+}
+.blockmark-br {
+    grid-column: 12 / span 1;
+    grid-row: 8 / span 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: 12px;
+}
+.blockmark-br .corner-mark {
+    transform: rotate(180deg);
+}
+.page-label {
+    grid-column: 1 / span 2;
+    grid-row: 8 / span 1;
+    display: flex;
+    align-items: flex-end;
+    padding: 0 0 12px 12px;
+}
+.page-label span {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    color: #8A8A85;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+.decorative-bar {
+    grid-column: 5 / span 1;
+    grid-row: 1 / span 2;
+}
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+    <main class="deck-stage" id="deckStage">
+        <section class="slide active visible">
+            <div class="slide-inner">
+                <div class="blockmark-tl panel-paper">
+                    <div class="corner-mark"><span></span><span></span><span></span><span></span></div>
+                </div>
+                <div class="decorative-bar panel-lemon"></div>
+                <div class="content-title panel-paper reveal">
+                    <div class="tag">ProModel · Simulación</div>
+                    <h1>Planta de Producción de Cerveza</h1>
+                    <p>Flujo continuo · Empaque · Control de calidad · Bucle de reproceso</p>
+                </div>
+                <div class="page-label"><span>01 / 07</span></div>
+                <div class="blockmark-br panel-ink">
+                    <div class="corner-mark"><span></span><span></span><span></span><span></span></div>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+<script>
+class SlidePresentation {
+    constructor() {
+        this.slides = document.querySelectorAll('.slide');
+        this.currentSlide = 0;
+        this.stage = document.getElementById('deckStage');
+        this.setupStageScale();
+        this.setupKeyboardNav();
+        this.showSlide(0);
+    }
+    setupStageScale() {
+        const scale = () => {
+            const factor = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+            const x = (window.innerWidth - 1920 * factor) / 2;
+            const y = (window.innerHeight - 1080 * factor) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${factor})`;
+        };
+        scale();
+        window.addEventListener('resize', scale);
+    }
+    setupKeyboardNav() {
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') {
+                e.preventDefault(); this.nextSlide();
+            }
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                e.preventDefault(); this.prevSlide();
+            }
+        });
+    }
+    nextSlide() { this.showSlide(this.currentSlide + 1); }
+    prevSlide() { this.showSlide(this.currentSlide - 1); }
+    showSlide(index) {
+        this.currentSlide = Math.max(0, Math.min(index, this.slides.length - 1));
+        this.slides.forEach((slide, i) => {
+            slide.classList.toggle('active', i === this.currentSlide);
+            slide.classList.toggle('visible', i === this.currentSlide);
+        });
+    }
+}
+new SlidePresentation();
+</script>
+</body>
+</html>

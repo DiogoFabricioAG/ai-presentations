@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Planta de Producción de Cerveza — Cerveza Técnica</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+html, body {
+    width: 100%; height: 100%; margin: 0; overflow: hidden;
+    background: #1C1814;
+}
+.deck-viewport {
+    position: fixed; inset: 0; overflow: hidden;
+    background: #1C1814;
+}
+.deck-stage {
+    position: absolute; left: 0; top: 0;
+    width: 1920px; height: 1080px; overflow: hidden;
+    transform-origin: 0 0;
+}
+.slide {
+    position: absolute; inset: 0; width: 1920px; height: 1080px;
+    overflow: hidden; display: block;
+    visibility: hidden; opacity: 0; pointer-events: none;
+}
+.slide.active, .slide.visible {
+    visibility: visible; opacity: 1; pointer-events: auto; z-index: 1;
+}
+
+:root {
+    --bg-dark: #1C1814;
+    --bg-card: #2A2420;
+    --accent-amber: #E8A840;
+    --accent-honey: #F5C542;
+    --text-light: #F5F0EB;
+    --text-muted: #9A8C7E;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'Space Mono', monospace;
+}
+
+.reveal {
+    opacity: 0;
+    transform: translateY(30px);
+    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.slide.visible .reveal {
+    opacity: 1;
+    transform: translateY(0);
+}
+.reveal:nth-child(1) { transition-delay: 0.1s; }
+.reveal:nth-child(2) { transition-delay: 0.25s; }
+.reveal:nth-child(3) { transition-delay: 0.4s; }
+
+.bg-pattern {
+    position: absolute; inset: 0;
+    background:
+        radial-gradient(ellipse at 15% 85%, rgba(232,168,64,0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 85% 15%, rgba(245,197,66,0.05) 0%, transparent 50%),
+        linear-gradient(180deg, #1C1814 0%, #2A2420 100%);
+}
+.bg-pattern::after {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+        linear-gradient(rgba(245,197,66,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(245,197,66,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+}
+.amber-glow {
+    position: absolute;
+    width: 500px; height: 500px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(232,168,64,0.15) 0%, transparent 70%);
+    top: -150px; right: -100px;
+    filter: blur(60px);
+}
+.amber-glow-2 {
+    position: absolute;
+    width: 400px; height: 400px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(245,197,66,0.1) 0%, transparent 70%);
+    bottom: -100px; left: -50px;
+    filter: blur(50px);
+}
+.content {
+    position: absolute; inset: 0;
+    display: flex; align-items: center;
+    padding: 0 120px;
+}
+.content-left {
+    flex: 1;
+    z-index: 2;
+}
+.tag {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: rgba(245,197,66,0.6);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    margin-bottom: 16px;
+}
+.content-left h1 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 80px;
+    color: var(--text-light);
+    line-height: 1.05;
+    margin: 0 0 16px 0;
+}
+.content-left h1 span {
+    color: var(--accent-amber);
+}
+.content-left p {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    color: var(--text-muted);
+    line-height: 1.7;
+    margin: 0 0 40px 0;
+    max-width: 700px;
+}
+.stats {
+    display: flex; gap: 48px;
+}
+.stat-item {
+    display: flex; flex-direction: column;
+    gap: 4px;
+}
+.stat-number {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 36px;
+    color: var(--accent-amber);
+}
+.stat-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+}
+.deco-line {
+    position: absolute; right: 120px; top: 0; bottom: 0;
+    width: 1px;
+    background: linear-gradient(180deg, transparent 0%, rgba(232,168,64,0.3) 30%, rgba(232,168,64,0.3) 70%, transparent 100%);
+}
+.circle-deco {
+    position: absolute; right: 200px;
+    top: 50%; transform: translateY(-50%);
+    width: 380px; height: 380px;
+    border-radius: 50%;
+    border: 1px solid rgba(232,168,64,0.15);
+    z-index: 1;
+}
+.circle-deco-inner {
+    position: absolute;
+    width: 280px; height: 280px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(232,168,64,0.06) 0%, transparent 70%);
+    top: 50px; left: 50px;
+}
+.nav-indicator {
+    position: absolute; bottom: 60px; left: 120px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: rgba(245,197,66,0.4);
+    letter-spacing: 0.1em;
+}
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+    <main class="deck-stage" id="deckStage">
+        <section class="slide active visible">
+            <div class="bg-pattern"></div>
+            <div class="amber-glow"></div>
+            <div class="amber-glow-2"></div>
+            <div class="circle-deco"><div class="circle-deco-inner"></div></div>
+            <div class="deco-line"></div>
+            <div class="content">
+                <div class="content-left">
+                    <div class="tag reveal">ProModel · Simulation Suite</div>
+                    <h1 class="reveal">Planta de<br>Producción de<br><span>Cerveza</span></h1>
+                    <p class="reveal">Modelado estocástico del flujo continuo de líquido y empaque con bucles de retroalimentación por control de calidad</p>
+                    <div class="stats reveal">
+                        <div class="stat-item">
+                            <span class="stat-number">13</span>
+                            <span class="stat-label">Localidades</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-number">2</span>
+                            <span class="stat-label">Líneas de flujo</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-number">3</span>
+                            <span class="stat-label">KPIs globales</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="nav-indicator">01 / 07 · Reporte Técnico</div>
+        </section>
+    </main>
+</div>
+<script>
+class SlidePresentation {
+    constructor() {
+        this.slides = document.querySelectorAll('.slide');
+        this.currentSlide = 0;
+        this.stage = document.getElementById('deckStage');
+        this.setupStageScale();
+        this.setupKeyboardNav();
+        this.showSlide(0);
+    }
+    setupStageScale() {
+        const scale = () => {
+            const factor = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+            const x = (window.innerWidth - 1920 * factor) / 2;
+            const y = (window.innerHeight - 1080 * factor) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${factor})`;
+        };
+        scale();
+        window.addEventListener('resize', scale);
+    }
+    setupKeyboardNav() {
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') {
+                e.preventDefault(); this.nextSlide();
+            }
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                e.preventDefault(); this.prevSlide();
+            }
+        });
+    }
+    nextSlide() { this.showSlide(this.currentSlide + 1); }
+    prevSlide() { this.showSlide(this.currentSlide - 1); }
+    showSlide(index) {
+        this.currentSlide = Math.max(0, Math.min(index, this.slides.length - 1));
+        this.slides.forEach((slide, i) => {
+            slide.classList.toggle('active', i === this.currentSlide);
+            slide.classList.toggle('visible', i === this.currentSlide);
+        });
+    }
+}
+new SlidePresentation();
+</script>
+</body>
+</html>
